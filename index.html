@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小老师电邮批改大挑战</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background-color: #fef08a;
+            background-image: radial-gradient(#fde047 2px, transparent 2px);
+            background-size: 30px 30px;
+            overflow-x: hidden;
+        }
+        
+        .title-font {
+            font-family: 'ZCOOL KuaiLe', cursive;
+        }
+
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .tooltip-arrow::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -6px;
+            border-width: 6px;
+            border-style: solid;
+            border-color: #1f2937 transparent transparent transparent;
+        }
+
+        #fireworksCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 40;
+        }
+
+        .dict-word {
+            cursor: pointer;
+            color: #2563eb;
+            text-decoration: underline;
+            text-decoration-style: dashed;
+            font-weight: bold;
+            transition: all 0.2s ease;
+            padding: 0 2px;
+        }
+        .dict-word:hover {
+            color: #1e3a8a;
+            background-color: #dbeafe;
+            border-radius: 4px;
+            text-decoration-style: solid;
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;  
+            scrollbar-width: none;  
+        }
+
+        /* 加载动画样式 */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #ec4899;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-800 flex flex-col">
+
+    <!-- 顶部导航条 -->
+    <header class="bg-pink-400 text-white p-4 shadow-md flex justify-between items-center z-10 relative flex-wrap gap-2">
+        <div class="text-2xl md:text-3xl font-bold title-font flex items-center">
+            <span class="text-3xl md:text-4xl mr-2 drop-shadow-sm">👩‍🏫</span> <span>小老师电邮批改大挑战</span>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="studentInfoDisplay" class="hidden text-sm md:text-base font-bold bg-pink-500 text-white px-4 py-1.5 rounded-full shadow-inner border border-pink-300">
+                当前小老师: <span id="displayTeacherName"></span>
+            </div>
+            <div id="gameProgress" class="text-lg md:text-xl font-bold hidden bg-white text-pink-500 px-4 py-1 rounded-full shadow-inner border border-pink-100">
+                进度: 1 / 3
+            </div>
+        </div>
+    </header>
+
+    <!-- 自定义提示框 (替代 alert) -->
+    <div id="customAlert" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center hidden z-50 p-4 opacity-0 transition-opacity duration-300">
+        <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl max-w-sm w-full text-center transform scale-95 transition-transform duration-300" id="customAlertContent">
+            <div class="text-4xl text-orange-500 mb-4"><i class="fas fa-exclamation-circle"></i></div>
+            <h3 class="text-2xl font-bold text-gray-800 mb-2">温馨提示</h3>
+            <p id="customAlertMessage" class="text-lg text-gray-600 mb-6">提示内容</p>
+            <button onclick="closeCustomAlert()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-8 rounded-full shadow transition hover:scale-105 active:scale-95">我知道了</button>
+        </div>
+    </div>
+
+    <!-- 提交成绩遮罩层 -->
+    <div id="submitOverlay" class="fixed inset-0 bg-white bg-opacity-80 flex justify-center items-center hidden z-50 p-4 backdrop-blur-sm transition-opacity">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl text-center border-4 border-pink-300 flex flex-col items-center">
+            <div class="loader mb-4"></div>
+            <h3 class="text-2xl font-bold text-pink-600 mb-2" id="submitStatusTitle">正在记录成绩...</h3>
+            <p class="text-gray-500" id="submitStatusText">请稍候，小老师的辛勤劳动正在同步到云端。</p>
+            <button id="retrySubmitBtn" onclick="submitToGoogle()" class="mt-6 bg-pink-500 hover:bg-pink-600 text-white font-bold py-2 px-8 rounded-full shadow hidden transition hover:scale-105">重新提交</button>
+            <button id="closeSubmitBtn" onclick="closeSubmitOverlay()" class="mt-6 bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-8 rounded-full shadow hidden transition hover:scale-105">查看完整报告</button>
+        </div>
+    </div>
+
+    <!-- 主内容区 -->
+    <main class="flex-grow flex justify-center items-center p-4 md:p-6 relative z-10">
+        
+        <!-- ================= 页面 1：游戏介绍和题目 ================= -->
+        <div id="introPage" class="bg-white p-6 md:p-12 rounded-3xl shadow-2xl max-w-4xl w-full border-8 border-cyan-300 fade-in">
+            <!-- 介绍区块 -->
+            <div class="flex flex-col md:flex-row items-center mb-6 gap-6 border-b-2 border-gray-100 pb-6 relative">
+                <img src="https://api.dicebear.com/7.x/fun-emoji/svg?seed=Teacher&backgroundColor=b6e3f4" alt="小老师" class="w-28 h-28 md:w-32 md:h-32 rounded-full border-4 border-pink-400 shadow-md transform hover:rotate-12 transition duration-300">
+                <div class="flex-grow text-center md:text-left">
+                    <div class="flex flex-col md:flex-row justify-between items-center md:items-start mb-4 md:mb-2 gap-4">
+                        <h2 class="text-3xl md:text-4xl font-bold text-pink-500 title-font">欢迎你，小老师！</h2>
+                        <div class="flex gap-2">
+                            <button onclick="readText('introTextBase')" class="text-purple-600 bg-purple-100 hover:bg-purple-200 px-3 py-1.5 rounded-lg text-sm font-bold transition shadow-sm"><i class="fas fa-volume-up"></i> 朗读</button>
+                            <button onclick="toggleSection('intro', 'py')" class="text-green-600 bg-green-100 hover:bg-green-200 px-3 py-1.5 rounded-lg text-sm font-bold transition shadow-sm">拼音</button>
+                            <button onclick="toggleSection('intro', 'en')" class="text-blue-600 bg-blue-100 hover:bg-blue-200 px-3 py-1.5 rounded-lg text-sm font-bold transition shadow-sm">EN</button>
+                        </div>
+                    </div>
+                    <p class="text-xl md:text-2xl leading-relaxed text-gray-700" id="introTextBase">
+                        今天你的任务是批改同学们的私人电邮。仔细阅读他们的答案，给出你的<b class="text-orange-500">等级评价（上、中、下）</b>，并挑选出你<b class="text-cyan-600">这样给分的理由</b>吧！
+                    </p>
+                    <p id="intro-py" class="text-lg md:text-xl text-gray-500 mt-3 hidden tracking-wider font-sans bg-gray-50 p-3 rounded-lg border border-gray-200">
+                        Jīn tiān nǐ de rèn wù shì pī gǎi tóng xué men de sī rén diàn yóu. Zǐ xì yuè dú tā men de dá àn, gěi chū nǐ de děng jí píng jià (shàng, zhōng, xià), bìng tiāo xuǎn chū nǐ zhè yàng gěi fēn de lǐ yóu ba!
+                    </p>
+                    <p id="intro-en" class="text-base md:text-lg text-blue-600 mt-3 hidden bg-blue-50 p-3 rounded-lg border border-blue-100">
+                        Today your task is to grade your classmates' private emails. Read their answers carefully, give your <b>grade level (Strong, Developing, Weak)</b>, and select your <b>reasons for scoring</b>!
+                    </p>
+                </div>
+            </div>
+
+            <!-- 学生资料填写区 -->
+            <div class="bg-pink-50 p-5 md:p-6 rounded-2xl border-2 border-pink-200 mb-8 shadow-inner">
+                <h3 class="text-xl md:text-2xl font-bold text-pink-700 mb-4"><i class="fas fa-id-card mr-2"></i> 上任前，请先登记你的小老师资料：</h3>
+                <div class="flex flex-col md:flex-row gap-4">
+                    <div class="flex-1">
+                        <label for="studentName" class="block text-gray-700 font-bold mb-2">姓名 (Name)：</label>
+                        <input type="text" id="studentName" placeholder="请输入你的姓名" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none transition text-lg">
+                    </div>
+                    <div class="flex-1">
+                        <label for="studentClass" class="block text-gray-700 font-bold mb-2">班级 (Class)：</label>
+                        <select id="studentClass" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none transition text-lg bg-white">
+                            <option value="" disabled selected>-- 请选择你的班级 --</option>
+                            <!-- 选项由 JS 动态生成 -->
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 题目区块 -->
+            <div class="bg-blue-50 p-5 md:p-6 rounded-2xl border-2 border-blue-200 mb-8 relative shadow-inner">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-3">
+                    <h3 class="text-xl md:text-2xl font-bold text-blue-700"><i class="fas fa-book-open mr-2"></i>本次题目预览：</h3>
+                    <div class="flex gap-2">
+                        <button onclick="readText('mainQuestionTextBase')" class="text-purple-600 bg-purple-100 hover:bg-purple-200 px-3 py-1.5 rounded-lg text-sm font-bold transition"><i class="fas fa-volume-up"></i> 朗读</button>
+                        <button onclick="toggleSection('q1', 'py')" class="text-green-600 bg-green-100 hover:bg-green-200 px-3 py-1.5 rounded-lg text-sm font-bold transition">拼音</button>
+                        <button onclick="toggleSection('q1', 'en')" class="text-blue-600 bg-blue-100 hover:bg-blue-200 px-3 py-1.5 rounded-lg text-sm font-bold transition">EN</button>
+                    </div>
+                </div>
+                <p class="text-xl md:text-2xl leading-relaxed text-gray-800 font-medium" id="mainQuestionTextBase">
+                    小明：我最近想退出课程辅助活动（CCA），因为我觉得参加 CCA 很浪费时间，也影响学习。你觉得我是否应该继续参加课程辅助活动？为什么？
+                </p>
+                <p id="q1-py" class="text-lg md:text-xl text-gray-500 mt-3 hidden tracking-wider font-sans bg-white p-3 rounded border border-gray-200">
+                    Xiǎo míng: wǒ zuì jìn xiǎng tuì chū kè chéng fǔ zhù huó dòng (CCA), yīn wèi wǒ jué de cān jiā CCA hěn làng fèi shí jiān, yě yǐng xiǎng xué xí. Nǐ jué de wǒ shì fǒu yīng gǎi jì xù cān jiā kè chéng fǔ zhù huó dòng? Wèi shén me?
+                </p>
+                <p id="q1-en" class="text-base md:text-lg text-blue-600 mt-3 hidden bg-white p-3 rounded border border-blue-100">
+                    Xiao Ming: I recently thought about quitting my Co-Curricular Activity (CCA) because I feel it's a waste of time and affects my studies. Do you think I should continue? Why?
+                </p>
+            </div>
+
+            <div class="text-center">
+                <button onclick="startGame()" class="bg-cyan-400 hover:bg-cyan-500 text-white text-2xl md:text-3xl font-bold py-4 px-10 md:px-12 rounded-full shadow-[0_5px_15px_rgba(34,211,238,0.4)] transform transition duration-200 hover:scale-105 hover:-translate-y-1 active:scale-95 w-full sm:w-auto">
+                    <i class="fas fa-play mr-2"></i> 接受挑战，开始批改！
+                </button>
+            </div>
+        </div>
+
+        <!-- ================= 页面 2：批改互动页面 ================= -->
+        <div id="gradingPage" class="bg-white p-4 md:p-8 rounded-3xl shadow-2xl max-w-7xl w-full border-8 border-pink-300 hidden flex-col transition-all duration-500 fade-in">
+            
+            <!-- 顶部工具栏 (Scaffolding Tools) -->
+            <div class="flex flex-wrap justify-center gap-3 md:gap-4 mb-6 bg-yellow-100 p-3 md:p-4 rounded-xl border border-yellow-200">
+                <button onclick="toggleGlobalScaffold('py')" class="bg-green-500 hover:bg-green-600 text-white text-lg md:text-xl py-2 px-4 md:px-6 rounded-lg shadow-md transition active:scale-95"><i class="fas fa-font mr-1"></i> 显示/隐藏拼音</button>
+                <button onclick="toggleGlobalScaffold('en')" class="bg-blue-500 hover:bg-blue-600 text-white text-lg md:text-xl py-2 px-4 md:px-6 rounded-lg shadow-md transition active:scale-95"><i class="fas fa-language mr-1"></i> 显示/隐藏英文翻译</button>
+            </div>
+
+            <div class="flex flex-col lg:flex-row gap-6 md:gap-8">
+                <!-- 左侧：学生答案区 -->
+                <div class="flex-1 bg-green-50 p-5 md:p-6 rounded-2xl border-2 border-green-300 flex flex-col relative shadow-sm">
+                    
+                    <!-- 题目回顾 -->
+                    <div class="mb-5 pb-5 border-b-2 border-green-200 border-dashed">
+                        <div class="font-bold text-blue-700 text-lg md:text-xl mb-3 flex items-center"><i class="fas fa-question-circle mr-2 text-blue-500"></i> 题目回顾：</div>
+                        <div id="qTextDisplayGrading" class="text-lg md:text-xl text-gray-700 leading-relaxed font-medium bg-white p-4 rounded-xl border border-gray-100">加载中...</div>
+                        <div id="qTextPyGrading" class="text-gray-500 text-base md:text-lg mt-3 hidden tracking-wider font-sans bg-gray-100 p-3 rounded-lg"></div>
+                        <div id="qTextEnGrading" class="text-blue-600 text-base md:text-lg mt-3 hidden bg-blue-50 p-3 rounded-lg border border-blue-100"></div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-4">
+                        <div class="flex items-center">
+                            <img src="https://api.dicebear.com/7.x/fun-emoji/svg?seed=Student&backgroundColor=c0aede" alt="学生" class="w-14 h-14 md:w-16 md:h-16 rounded-full mr-4 border-2 border-green-400 shadow-sm">
+                            <h3 class="text-xl md:text-2xl font-bold text-green-700">学生作答：</h3>
+                        </div>
+                        <button onclick="readStudentAnswer()" class="bg-purple-500 hover:bg-purple-600 text-white text-base md:text-lg py-2 px-5 rounded-xl shadow-md transition hover:-translate-y-1 active:scale-95 whitespace-nowrap"><i class="fas fa-volume-up mr-2"></i>朗读答案</button>
+                    </div>
+
+                    <!-- 答案内容 (含生词字典功能) -->
+                    <div class="text-2xl md:text-3xl leading-[1.8] text-gray-800 flex-grow font-medium" id="ansTextDisplay">
+                        加载中...
+                    </div>
+                    
+                    <div class="mt-4 text-sm text-gray-500 italic"><i class="fas fa-info-circle mr-1"></i>提示：点击带有虚线的词语可以查看拼音和解释哦！</div>
+                    
+                    <!-- 动态拼音与英文容器 -->
+                    <div id="ansTextPy" class="text-gray-500 text-lg md:text-xl mt-4 hidden border-t-2 border-green-200 border-dashed pt-4 tracking-wider font-sans leading-relaxed"></div>
+                    <div id="ansTextEn" class="text-blue-600 text-lg md:text-xl mt-4 hidden border-t-2 border-green-200 border-dashed pt-4 leading-relaxed bg-white p-3 rounded-lg"></div>
+                </div>
+
+                <!-- 右侧：评分选择区 -->
+                <div class="flex-1 flex flex-col gap-5 md:gap-6">
+                    <!-- 等级选择 -->
+                    <div class="bg-orange-50 p-5 md:p-6 rounded-2xl border-2 border-orange-300 shadow-sm hover:shadow-md transition">
+                        <h3 class="text-xl md:text-2xl font-bold text-orange-600 mb-5 flex items-center"><i class="fas fa-star text-yellow-400 mr-2"></i> 1. 判断等级：</h3>
+                        <div class="flex flex-col sm:flex-row justify-around gap-3 md:gap-4" id="levelOptions">
+                            <label class="flex-1 cursor-pointer group">
+                                <input type="radio" name="level" value="上" class="hidden peer">
+                                <div class="text-center py-4 rounded-xl border-4 border-gray-200 bg-white peer-checked:border-orange-500 peer-checked:bg-orange-100 peer-checked:text-orange-700 text-2xl md:text-3xl font-bold transition-all duration-200 group-hover:bg-gray-50 shadow-sm">上 <span class="block text-sm md:text-base font-normal text-gray-500 mt-1">(Strong)</span></div>
+                            </label>
+                            <label class="flex-1 cursor-pointer group">
+                                <input type="radio" name="level" value="中" class="hidden peer">
+                                <div class="text-center py-4 rounded-xl border-4 border-gray-200 bg-white peer-checked:border-orange-500 peer-checked:bg-orange-100 peer-checked:text-orange-700 text-2xl md:text-3xl font-bold transition-all duration-200 group-hover:bg-gray-50 shadow-sm">中 <span class="block text-sm md:text-base font-normal text-gray-500 mt-1">(Developing)</span></div>
+                            </label>
+                            <label class="flex-1 cursor-pointer group">
+                                <input type="radio" name="level" value="下" class="hidden peer">
+                                <div class="text-center py-4 rounded-xl border-4 border-gray-200 bg-white peer-checked:border-orange-500 peer-checked:bg-orange-100 peer-checked:text-orange-700 text-2xl md:text-3xl font-bold transition-all duration-200 group-hover:bg-gray-50 shadow-sm">下 <span class="block text-sm md:text-base font-normal text-gray-500 mt-1">(Weak)</span></div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 理由选择 -->
+                    <div class="bg-cyan-50 p-5 md:p-6 rounded-2xl border-2 border-cyan-300 flex-grow shadow-sm hover:shadow-md transition">
+                        <h3 class="text-xl md:text-2xl font-bold text-cyan-700 mb-5 flex items-center"><i class="fas fa-check-square mr-2 text-cyan-500"></i> 2. 勾选原因（可多选）：</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4" id="reasonsContainer">
+                            <!-- JS动态填充复选框 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-center mt-8 md:mt-10">
+                <button onclick="submitAnswer()" class="bg-pink-500 hover:bg-pink-600 text-white text-2xl md:text-3xl font-bold py-4 px-10 md:px-16 rounded-full shadow-[0_8px_20px_rgba(236,72,153,0.4)] transform transition-all duration-200 hover:scale-105 hover:-translate-y-1 active:scale-95 active:translate-y-1 w-full sm:w-auto border-b-4 border-pink-700 hover:border-pink-800">
+                    提交批改并查看反馈 <i class="fas fa-paper-plane ml-2"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- ================= 页面 3：结束报告页 ================= -->
+        <div id="resultPage" class="bg-white p-6 md:p-12 rounded-3xl shadow-2xl max-w-5xl w-full border-8 border-green-300 hidden z-20 relative fade-in">
+            <div class="text-center">
+                <h2 class="text-4xl md:text-5xl font-bold mb-6 title-font drop-shadow-md" id="resultTitle">批改完成！</h2>
+                <img id="resultImage" src="" alt="结果表情" class="w-32 h-32 md:w-40 md:h-40 mx-auto mb-6 drop-shadow-lg transform hover:scale-110 transition duration-300">
+                <p class="text-2xl md:text-3xl text-gray-700 mb-6 font-medium" id="resultMessage"></p>
+                
+                <div class="text-xl md:text-2xl text-gray-600 mb-10 bg-gray-50 border border-gray-200 inline-block px-8 py-6 rounded-2xl shadow-inner">
+                    <div class="mb-3"><i class="fas fa-star text-yellow-400 mr-2 text-3xl"></i> 总得分: <span id="finalScore" class="font-black text-pink-600 text-5xl mx-2"></span> 分</div>
+                    <div class="mt-4 pt-4 border-t border-gray-200 text-gray-500 font-bold"><i class="fas fa-clock text-blue-400 mr-2"></i> 用时: <span id="timeTaken" class="text-gray-700"></span></div>
+                </div>
+                
+                <div class="flex flex-col md:flex-row justify-center gap-4 md:gap-6 mb-12">
+                    <button onclick="downloadReport()" class="bg-cyan-500 hover:bg-cyan-600 text-white text-lg md:text-xl font-bold py-4 px-8 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 flex items-center justify-center border-b-4 border-cyan-700">
+                        <i class="fas fa-download mr-2 text-2xl"></i> 下载作答报告
+                    </button>
+                    <button onclick="downloadVocab()" class="bg-purple-500 hover:bg-purple-600 text-white text-lg md:text-xl font-bold py-4 px-8 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 flex items-center justify-center border-b-4 border-purple-700">
+                        <i class="fas fa-book mr-2 text-2xl"></i> 下载生词本
+                    </button>
+                    <button onclick="location.reload()" class="bg-gray-300 hover:bg-gray-400 text-gray-800 text-lg md:text-xl font-bold py-4 px-8 rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 flex items-center justify-center border-b-4 border-gray-500">
+                        <i class="fas fa-redo mr-2 text-2xl"></i> 再玩一次
+                    </button>
+                </div>
+            </div>
+
+            <!-- 排行榜区块 -->
+            <div class="border-t-4 border-dashed border-green-200 pt-10">
+                <div class="flex items-center justify-center mb-6">
+                    <i class="fas fa-trophy text-4xl text-yellow-500 mr-3"></i>
+                    <h2 class="text-3xl font-bold text-gray-800 title-font">年级排行榜 (Top 10)</h2>
+                </div>
+                
+                <div id="leaderboardLoading" class="text-center text-gray-500 py-8">
+                    <div class="loader mx-auto mb-4 border-yellow-500 border-t-yellow-200"></div>
+                    <p>正在拉取最新排行榜数据...</p>
+                </div>
+
+                <div id="leaderboardError" class="hidden text-center text-red-500 bg-red-50 p-4 rounded-xl py-6">
+                    <i class="fas fa-exclamation-triangle text-2xl mb-2 block"></i>
+                    <p>排行榜加载失败，但这不影响你的个人成绩哦！</p>
+                </div>
+
+                <div id="leaderboardContainer" class="hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-green-100 text-green-800 rounded-t-xl">
+                                    <th class="p-3 md:p-4 font-bold rounded-tl-xl">排名</th>
+                                    <th class="p-3 md:p-4 font-bold">姓名</th>
+                                    <th class="p-3 md:p-4 font-bold">班级</th>
+                                    <th class="p-3 md:p-4 font-bold">得分</th>
+                                    <th class="p-3 md:p-4 font-bold text-right rounded-tr-xl">用时</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboardBody">
+                                <!-- JS 动态填充 -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="myRankNotice" class="mt-4 text-center text-lg font-bold text-blue-600 bg-blue-50 p-3 rounded-xl hidden">
+                        <!-- 动态显示当前学生的名次(如果不在前10名) -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 即时反馈弹窗 (Modal) -->
+    <div id="feedbackModal" class="fixed inset-0 bg-black bg-opacity-70 flex justify-center items-center hidden z-50 p-4 transition-opacity backdrop-blur-sm">
+        <div class="bg-white p-6 md:p-10 rounded-3xl shadow-2xl max-w-4xl w-full transform transition-all scale-95 border-8 max-h-[90vh] overflow-y-auto no-scrollbar relative" id="feedbackModalContent">
+            <button onclick="nextQuestion()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-700 text-3xl"><i class="fas fa-times-circle"></i></button>
+            
+            <div class="text-center mb-6">
+                <div id="feedbackIcon" class="text-5xl md:text-6xl mb-4 drop-shadow-md"></div>
+                <h2 class="text-3xl md:text-4xl font-bold title-font" id="feedbackTitle">反馈</h2>
+            </div>
+            <div class="text-lg md:text-2xl leading-relaxed text-gray-700 bg-gray-50 p-5 md:p-6 rounded-2xl border border-gray-200 mb-6 shadow-inner" id="feedbackText">
+                反馈内容...
+            </div>
+            <div class="text-center mt-8">
+                <button onclick="nextQuestion()" class="bg-pink-500 hover:bg-pink-600 text-white text-2xl md:text-3xl font-bold py-3 px-12 rounded-full shadow-[0_5px_15px_rgba(236,72,153,0.4)] transform transition hover:scale-105 hover:-translate-y-1 active:scale-95 border-b-4 border-pink-700">
+                    进入下一题 <i class="fas fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 词典详情弹窗 (Dictionary Word Modal) -->
+    <div id="dictModal" class="fixed inset-0 bg-black bg-opacity-70 flex justify-center items-center hidden z-50 p-4 backdrop-blur-sm transition-opacity">
+        <div class="bg-white p-6 md:p-8 rounded-3xl shadow-2xl max-w-lg w-full transform transition-all scale-95 border-4 border-blue-400 relative">
+            <button onclick="closeDictModal()" class="absolute top-4 right-4 text-gray-400 hover:text-blue-500 text-3xl transition duration-200 hover:rotate-90"><i class="fas fa-times"></i></button>
+            
+            <div class="text-center mb-6 border-b border-gray-200 pb-4">
+                <h2 class="text-4xl md:text-5xl font-black text-blue-600 mb-2 tracking-wide" id="dictWordTitle">词语</h2>
+                <p class="text-xl md:text-2xl text-gray-500 font-sans tracking-widest bg-gray-100 inline-block px-4 py-1 rounded-full shadow-inner" id="dictWordPy">pīn yīn</p>
+            </div>
+            
+            <div class="bg-blue-50 p-5 rounded-2xl border border-blue-200 mb-5 shadow-sm">
+                <p class="text-lg md:text-xl text-gray-800 mb-3 leading-relaxed"><b class="text-blue-800"><i class="fas fa-book-reader mr-2"></i>解释：</b><span id="dictWordZh">解释</span></p>
+                <p class="text-lg md:text-xl text-blue-700 leading-relaxed"><b class="text-blue-900"><i class="fas fa-language mr-2"></i>英文：</b><span id="dictWordEn">Meaning</span></p>
+            </div>
+            
+            <div class="bg-green-50 p-5 rounded-2xl border border-green-200 shadow-sm relative overflow-hidden">
+                <div class="absolute -right-4 -top-4 text-green-200 text-6xl opacity-30"><i class="fas fa-quote-right"></i></div>
+                <p class="text-lg md:text-xl font-bold text-green-800 mb-3"><i class="fas fa-pen-nib mr-2"></i>例句 (Example)：</p>
+                <p class="text-lg md:text-xl text-gray-800 mb-2 font-medium leading-relaxed" id="dictWordEx">例句内容</p>
+                <p class="text-base md:text-lg text-gray-500 mb-2 font-sans bg-white inline-block px-2 py-1 rounded" id="dictWordExPy">pīn yīn</p>
+                <p class="text-base md:text-lg text-blue-600 italic" id="dictWordExEn">English translation</p>
+            </div>
+            
+            <div class="text-center mt-6">
+                 <button onclick="readDictWord()" class="bg-purple-500 hover:bg-purple-600 text-white text-lg md:text-xl font-bold py-3 px-8 rounded-full shadow-lg transform transition hover:-translate-y-1 active:scale-95 flex items-center justify-center mx-auto border-b-4 border-purple-700">
+                     <i class="fas fa-volume-up mr-2 text-2xl"></i> 朗读例句
+                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 烟花特效画布 -->
+    <canvas id="fireworksCanvas"></canvas>
+
+    <script>
+        /* -----------------------------------------------------------
+           0. 全局配置与状态变量
+        ----------------------------------------------------------- */
+        
+        // ！！请在此处粘贴你的 Google Apps Script Web App URL ！！
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyfvv4wVZzcyBKtRMJSsIvZjPBusX3O7OnztCqY9zBUN75zvVADiriHtdW-yOIdodCU/exec";
+
+        // 班级列表 (可随意修改)
+        const classOptions = [
+            "S2-I1", "S2-I2", "S2-I3", "S2-I4", "S2-I5", 
+            "S2-I6", "S2-I7", "S2-I8", "S2-I9"
+        ];
+
+        // 学生资料与追踪变量
+        let studentName = "";
+        let studentClass = "";
+        let sessionId = "";
+        let gameStartTime = null;
+        let questionStartTime = null;
+        let isSubmitting = false;
+        let hasSubmitted = false;
+        let pinyinClickCount = 0;
+        let englishClickCount = 0;
+
+        // 游戏状态变量
+        let currentRoundData = []; 
+        let currentIdx = 0;
+        let score = 0;
+        let userResponses = []; 
+        let globalPy = false;
+        let globalEn = false;
+        let clickedWordsSet = new Set();
+
+        /* -----------------------------------------------------------
+           1. 字典数据与题库扩充 (5题)
+        ----------------------------------------------------------- */
+        
+        // 理由字典
+        const reasonDict = {
+            "观点明确": { py: "guān diǎn míng què", en: "Clear viewpoint" },
+            "有两个不同的理由": { py: "yǒu liǎng gè bù tóng de lǐ yóu", en: "Has two different reasons" },
+            "理由合适": { py: "lǐ yóu hé shì", en: "Appropriate reasons" },
+            "理由有说服力": { py: "lǐ yóu yǒu shuō fú lì", en: "Convincing reasons" },
+            "理由有具体说明": { py: "lǐ yóu yǒu jù tǐ shuō míng", en: "Reasons have specific explanations" },
+            "观点不明确": { py: "guān diǎn bù míng què", en: "Unclear viewpoint" },
+            "理由太简单": { py: "lǐ yóu tài jiǎn dān", en: "Reasons are too simple" },
+            "理由重复": { py: "lǐ yóu chóng fù", en: "Repetitive reasons" },
+            "理由不够贴题": { py: "lǐ yóu bù gòu tiē tí", en: "Reasons are not relevant enough" },
+            "内容空泛": { py: "nèi róng kōng fàn", en: "Vague/empty content" }
+        };
+        const allReasons = Object.keys(reasonDict);
+
+        // 生词字典
+        const wordDictionary = {
+            "轻易": { py: "qīng yì", zh: "随随便便；很容易地。", en: "easily / lightly", ex: "我们不应该轻易放弃梦想。", exPy: "wǒ men bù yīng gǎi qīng yì fàng qì mèng xiǎng.", exEn: "We should not give up our dreams easily." },
+            "兼顾": { py: "jiān gù", zh: "同时照顾几个方面。", en: "give consideration to both", ex: "作为学生，我们需要兼顾学习和课外活动。", exPy: "zuò wéi xué shēng, wǒ men xū yào jiān gù xué xí hé kè wài huó dòng.", exEn: "As students, we need to balance our studies and extracurricular activities." },
+            "效率": { py: "xiào lǜ", zh: "单位时间内完成的工作量。", en: "efficiency", ex: "合理的安排能提高学习效率。", exPy: "hé lǐ de ān pái néng tí gāo xué xí xiào lǜ.", exEn: "Reasonable planning can improve learning efficiency." },
+            "合理": { py: "hé lǐ", zh: "合乎道理或事理。", en: "reasonable / rational", ex: "我们应该合理安排时间。", exPy: "wǒ men yīng gǎi hé lǐ ān pái shí jiān.", exEn: "We should arrange our time reasonably." },
+            "安排": { py: "ān pái", zh: "有条理、分先后地处理（事物）。", en: "arrange / plan", ex: "老师安排了明天的活动。", exPy: "lǎo shī ān pái le míng tiān de huó dòng.", exEn: "The teacher arranged tomorrow's activities." },
+            "训练": { py: "xùn liàn", zh: "有计划有步骤地使具有某种特长或技能。", en: "training / train", ex: "运动员每天都要进行严格的训练。", exPy: "yùn dòng yuán měi tiān dōu yào jìn xíng yán gé de xùn liàn.", exEn: "Athletes have to undergo strict training every day." },
+            "发展": { py: "fā zhǎn", zh: "事物由小到大、由简单到复杂、由低级到高级的变化。", en: "develop / development", ex: "新加坡的经济发展得很快。", exPy: "xīn jiā pō de jīng jì fā zhǎn de hěn kuài.", exEn: "Singapore's economy is developing very fast." },
+            "特长": { py: "tè cháng", zh: "特别擅长的专长。", en: "specialty / strong point", ex: "画画是他的特长。", exPy: "huà huà shì tā de tè cháng.", exEn: "Drawing is his specialty." },
+            "提升": { py: "tí shēng", zh: "提高（职位、等级等）。", en: "improve / elevate", ex: "阅读能提升我们的写作能力。", exPy: "yuè dú néng tí shēng wǒ men de xiě zuò néng lì.", exEn: "Reading can improve our writing skills." },
+            "技能": { py: "jì néng", zh: "掌握和运用专门技术的能力。", en: "skill", ex: "学习新技能对未来很有帮助。", exPy: "xué xí xīn jì néng duì wèi lái hěn yǒu bāng zhù.", exEn: "Learning new skills is very helpful for the future." },
+            "成就感": { py: "chéng jiù gǎn", zh: "努力取得成功后的满足感。", en: "sense of achievement", ex: "解决这道难题让我很有成就感。", exPy: "jiě jué zhè dào nán tí ràng wǒ hěn yǒu chéng jiù gǎn.", exEn: "Solving this difficult problem gave me a great sense of achievement." },
+            "优势": { py: "yōu shì", zh: "比对方有利的形势。", en: "advantage", ex: "掌握多门语言在未来发展中是一种优势。", exPy: "zhǎng wò duō mén yǔ yán zài wèi lái fā zhǎn zhōng shì yī zhǒng yōu shì.", exEn: "Mastering multiple languages is an advantage in future development." },
+            "意义": { py: "yì yì", zh: "价值；作用。", en: "meaning / significance", ex: "做义工是一件非常有意义的事情。", exPy: "zuò yì gōng shì yī jiàn fēi cháng yǒu yì yì de shì qíng.", exEn: "Volunteering is a very meaningful thing to do." },
+            "摇摆不定": { py: "yáo bǎi bù dìng", zh: "形容犹豫不决，没有主见。", en: "wavering / indecisive", ex: "他在两个选择之间摇摆不定。", exPy: "tā zài liǎng gè xuǎn zé zhī jiān yáo bǎi bù dìng.", exEn: "He is wavering between the two choices." },
+            "单薄": { py: "dān bó", zh: "内容少；不充实。", en: "thin / lacking substance", ex: "这篇文章的理由显得有些单薄。", exPy: "zhè piān wén zhāng de lǐ yóu xiǎn de yǒu xiē dān bó.", exEn: "The reasons in this article seem a bit thin." },
+            "空泛": { py: "kōng fàn", zh: "没有具体内容。", en: "vague / empty", ex: "他的演讲内容太空泛，让人听不明白。", exPy: "tā de yǎn jiǎng nèi róng tài kōng fàn, ràng rén tīng bù míng bái.", exEn: "The content of his speech is too vague for people to understand." },
+            "限制": { py: "xiàn zhì", zh: "规定范围，不许超过。", en: "limit / restrict", ex: "父母限制了我每天看电视的时间。", exPy: "fù mǔ xiàn zhì le wǒ měi tiān kàn diàn shì de shí jiān.", exEn: "My parents limit the time I spend watching TV every day." },
+            "严重": { py: "yán zhòng", zh: "程度深；影响大。", en: "serious / severe", ex: "熬夜会对身体健康造成严重的影响。", exPy: "áo yè huì duì shēn tǐ jiàn kāng zào chéng yán zhòng de yǐng xiǎng.", exEn: "Staying up late will have a serious impact on physical health." },
+            "集中": { py: "jí zhōng", zh: "把分散的事物聚集在一起。", en: "concentrate / focus", ex: "上课时我们必须集中注意力。", exPy: "shàng kè shí wǒ men bì xū jí zhōng zhù yì lì.", exEn: "We must concentrate our attention during class." },
+            "沉迷": { py: "chén mí", zh: "深深地陷入某种事物中不能自拔。", en: "addicted to / indulge in", ex: "过度沉迷游戏会影响学习。", exPy: "guò dù chén mí yóu xì huì yǐng xiǎng xué xí.", exEn: "Being overly addicted to games will affect studies." },
+            "监督": { py: "jiān dū", zh: "察看并督促。", en: "supervise", ex: "我们需要老师的监督来完成任务。", exPy: "wǒ men xū yào lǎo shī de jiān dū lái wán chéng rèn wù.", exEn: "We need the teacher's supervision to complete the task." },
+            "缓解": { py: "huǎn jiě", zh: "使紧张的状态变缓和。", en: "relieve / ease", ex: "听音乐可以帮助我缓解压力。", exPy: "tīng yīn yuè kě yǐ bāng zhù wǒ huǎn jiě yā lì.", exEn: "Listening to music can help me relieve stress." },
+            "紧张": { py: "jǐn zhāng", zh: "精神处于高度准备状态，不放松。", en: "nervous / tense", ex: "考试前我总是感到很紧张。", exPy: "kǎo shì qián wǒ zǒng shì gǎn dào hěn jǐn zhāng.", exEn: "I always feel very nervous before an exam." },
+            "互相": { py: "hù xiāng", zh: "表示彼此同样对待的关系。", en: "mutually / each other", ex: "同学之间应该互相帮助。", exPy: "tóng xué zhī jiān yīng gǎi hù xiāng bāng zhù.", exEn: "Classmates should help each other." },
+            "压力": { py: "yā lì", zh: "情况的紧迫或独立承担的重任给人造成的精神负担。", en: "pressure / stress", ex: "考试前大家都有点压力。", exPy: "kǎo shì qián dà jiā dōu yǒu diǎn yā lì.", exEn: "Everyone has a little pressure before the exam." },
+            "暂时": { py: "zàn shí", zh: "短时间内。", en: "temporary / temporarily", ex: "他暂时住在我家。", exPy: "tā zàn shí zhù zài wǒ jiā.", exEn: "He is temporarily staying at my house." },
+            "放松": { py: "fàng sōng", zh: "对事物的注意或控制由紧变松。", en: "relax", ex: "听音乐可以让人放松心情。", exPy: "tīng yīn yuè kě yǐ ràng rén fàng sōng xīn qíng.", exEn: "Listening to music can make people relax." },
+            "情况": { py: "qíng kuàng", zh: "事物表现出来的样子或发展到的状态。", en: "situation / circumstance", ex: "我们要根据情况做出决定。", exPy: "wǒ men yào gēn jù qíng kuàng zuò chū jué dìng.", exEn: "We have to make a decision based on the situation." },
+            "决定": { py: "jué dìng", zh: "对如何行动做出主张。", en: "decide / decision", ex: "我决定明天去图书馆。", exPy: "wǒ jué dìng míng tiān qù tú shū guǎn.", exEn: "I decided to go to the library tomorrow." },
+            "影响": { py: "yǐng xiǎng", zh: "对别人的思想或行动起作用。", en: "influence / affect", ex: "大雨影响了我们的比赛。", exPy: "dà yǔ yǐng xiǎng le wǒ men de bǐ sài.", exEn: "The heavy rain affected our game." }
+        };
+
+        const sortedDictWords = Object.keys(wordDictionary).sort((a, b) => b.length - a.length);
+
+        const allGameData = [
+            {
+                id: 1,
+                qText: "小明：我最近想退出课程辅助活动（CCA），因为我觉得参加 CCA 很浪费时间，也影响学习。你觉得我是否应该继续参加课程辅助活动？为什么？",
+                qTextPy: "Xiǎo míng: wǒ zuì jìn xiǎng tuì chū kè chéng fǔ zhù huó dòng (CCA), yīn wèi wǒ jué de cān jiā CCA hěn làng fèi shí jiān, yě yǐng xiǎng xué xí. Nǐ jué de wǒ shì fǒu yīng gǎi jì xù cān jiā kè chéng fǔ zhù huó dòng? Wèi shén me?",
+                qTextEn: "Xiao Ming: I recently thought about quitting my Co-Curricular Activity (CCA) because I feel it's a waste of time and affects my studies. Do you think I should continue? Why?",
+                aText: "我认为你不应该轻易退出课程辅助活动，而应该继续参加。首先，参加课程辅助活动能培养你的时间管理能力。由于你需要同时兼顾学习和活动，你会学会合理安排时间，例如放学后先完成作业再参加训练，从而提高学习效率。此外，课程辅助活动也能帮助你发展兴趣和特长，例如通过不断练习提升技能，让你更有成就感，并在未来发展中更有优势。",
+                aTextPy: "Wǒ rèn wéi nǐ bù yīng gǎi qīng yì tuì chū kè chéng fǔ zhù huó dòng, ér yīng gǎi jì xù cān jiā. Shǒu xiān, cān jiā kè chéng fǔ zhù huó dòng néng péi yǎng nǐ de shí jiān guǎn lǐ néng lì. Yóu yú nǐ xū yào tóng shí jiān gù xué xí hé huó dòng, nǐ huì xué huì hé lǐ ān pái shí jiān, lì rú fàng xué hòu xiān wán chéng zuò yè zài cān jiā xùn liàn, cóng ér tí gāo xué xí xiào lǜ. Cǐ wài, kè chéng fǔ zhù huó dòng yě néng bāng zhù nǐ fā zhǎn xìng qù hé tè cháng, lì rú tōng guò bù duàn liàn xí tí shēng jì néng, ràng nǐ gèng yǒu chéng jiù gǎn, bìng zài wèi lái fā zhǎn zhōng gèng yǒu yōu shì.",
+                aTextEn: "I think you shouldn't quit your Co-Curricular Activity easily, but should continue. First, participating in CCA can develop your time management skills. Since you need to balance studies and activities, you will learn to arrange your time reasonably, such as completing homework before training, thereby improving learning efficiency. Furthermore, CCA helps you develop interests and strengths, giving you a greater sense of achievement and advantages in the future.",
+                level: "上",
+                correctReasons: ["观点明确", "有两个不同的理由", "理由合适", "理由有说服力", "理由有具体说明"],
+                feedback: "这个回答属于高水平。它有明确的观点，并提供两个不同且相关的理由。更重要的是，每个理由都有具体说明，例如如何提升时间管理能力以及发展兴趣和特长，使内容具体、有说服力，因此更容易获得高分。",
+                feedbackEn: "This response is of high quality. It has a clear viewpoint and provides two different, relevant reasons. More importantly, each reason includes specific explanations, making the content concrete and persuasive."
+            },
+            {
+                id: 2,
+                qText: "小明：我最近想退出课程辅助活动（CCA），因为我觉得参加 CCA 很浪费时间，也影响学习。你觉得我是否应该继续参加课程辅助活动？为什么？",
+                qTextPy: "Xiǎo míng: wǒ zuì jìn xiǎng tuì chū kè chéng fǔ zhù huó dòng (CCA)...",
+                qTextEn: "Xiao Ming: I recently thought about quitting my Co-Curricular Activity (CCA)...",
+                aText: "我认为你应该继续参加课程辅助活动，因为参加 CCA 是非常有意义的事情。首先， CCA 对学生来说是很重要的，可以让学生得到很多发展，这对学生是很有帮助的。其次，参加 CCA 也可以让你变得更好，可以提升自己，让你有更多进步。",
+                aTextPy: "Wǒ rèn wéi nǐ yīng gǎi jì xù cān jiā kè chéng fǔ zhù huó dòng, yīn wèi cān jiā CCA shì fēi cháng yǒu yì yì de shì qíng. Shǒu xiān, CCA duì xué shēng lái shuō shì hěn zhòng yào de, kě yǐ ràng xué shēng dé dào hěn duō fā zhǎn, zhè duì xué shēng shì hěn yǒu bāng zhù de. Qí cì, cān jiā CCA yě kě yǐ ràng nǐ biàn dé gèng hǎo, kě yǐ tí shēng zì jǐ, ràng nǐ yǒu gèng duō jìn bù.",
+                aTextEn: "I think you should continue with your CCA because participating is very meaningful. First, CCA is very important for students and allows them to develop a lot, which is helpful. Second, joining CCA can also make you better and improve yourself, allowing for more progress.",
+                level: "中",
+                correctReasons: ["观点明确", "有两个不同的理由", "理由合适", "理由太简单", "内容空泛", "理由重复"],
+                feedback: "这个回答属于中等。虽然有观点，也写了两个理由，但内容重复，例如“有帮助”“提升自己”意思相近，而且没有具体说明，因此看起来很多内容，其实不够充实。",
+                feedbackEn: "This is a developing response. Although it has a viewpoint and two reasons, the content is repetitive and lacks specific details or examples, making it feel rather empty."
+            },
+            {
+                id: 3,
+                qText: "小明：我最近想退出课程辅助活动（CCA），因为我觉得参加 CCA 很浪费时间，也影响学习。你觉得我是否应该继续参加课程辅助活动？为什么？",
+                qTextPy: "Xiǎo míng: wǒ zuì jìn xiǎng tuì chū kè chéng fǔ zhù huó dòng (CCA)...",
+                qTextEn: "Xiao Ming: I recently thought about quitting my Co-Curricular Activity (CCA)...",
+                aText: "我觉得你应该继续参加课程辅助活动。因为在课程辅助活动中你可以认识很多朋友，例如在训练时可以互相帮助，也可以一起参加比赛。此外，课程辅助活动也可以让你放松心情，例如在学习压力大时参加活动可以暂时放松。",
+                aTextPy: "Wǒ jué de nǐ yīng gǎi jì xù cān jiā kè chéng fǔ zhù huó dòng. Yīn wèi zài kè chéng fǔ zhù huó dòng zhōng nǐ kě yǐ rèn shí hěn duō péng yǒu, lì rú zài xùn liàn shí kě yǐ hù xiāng bāng zhù, yě kě yǐ yì qǐ cān jiā bǐ sài. Cǐ wài, kè chéng fǔ zhù huó dòng yě kě yǐ ràng nǐ fàng sōng xīn qíng, lì rú zài xué xí yā lì dà shí cān jiā huó dòng kě yǐ zàn shí fàng sōng.",
+                aTextEn: "I think you should continue to participate in the CCA. Because in CCA you can meet many friends, for example, you can help each other during training, and you can also participate in competitions together. In addition, CCA can also let you relax your mood, for example, when the study pressure is high, participating in activities can let you relax temporarily.",
+                level: "中",
+                correctReasons: ["观点明确", "有两个不同的理由", "理由合适", "理由有具体说明", "理由不够贴题"],
+                feedback: "这个回答属于中等。它有观点，也有例子，但问题在于这些理由没有很好回应题目中“影响学习”的问题，因此虽然有内容，但说服力不够强。",
+                feedbackEn: "This response is developing. It has a viewpoint and examples, but the problem is that these reasons do not respond well to the issue of 'affecting studies' mentioned in the question. Therefore, although there is content, it is not convincing enough."
+            },
+            {
+                id: 4,
+                qText: "小明：我最近想退出课程辅助活动（CCA），因为我觉得参加 CCA 很浪费时间，也影响学习。你觉得我是否应该继续参加课程辅助活动？为什么？",
+                qTextPy: "Xiǎo míng: wǒ zuì jìn xiǎng tuì chū kè chéng fǔ zhù huó dòng (CCA)...",
+                qTextEn: "Xiao Ming: I recently thought about quitting my Co-Curricular Activity (CCA)...",
+                aText: "我觉得你是否退出课程辅助活动要看情况。一方面参加课程辅助活动可以让你发展兴趣，也可以认识朋友，但另一方面如果影响学习也可以退出，所以还是要看你自己决定。",
+                aTextPy: "Wǒ jué de nǐ shì fǒu tuì chū kè chéng fǔ zhù huó dòng yào kàn qíng kuàng. Yī fāng miàn cān jiā kè chéng fǔ zhù huó dòng kě yǐ ràng nǐ fā zhǎn xìng qù, yě kě yǐ rèn shí péng yǒu, dàn lìng yī fāng miàn rú guǒ yǐng xiǎng xué xí yě kě yǐ tuì chū, suǒ yǐ hái shì yào kàn nǐ zì jǐ jué dìng.",
+                aTextEn: "I think whether you quit the CCA depends on the situation. On the one hand, participating in CCA can let you develop interests and meet friends, but on the other hand, if it affects your studies, you can also quit, so it still depends on your own decision.",
+                level: "下",
+                correctReasons: ["理由合适", "观点不明确"],
+                feedback: "这个回答属于较低水平。虽然写了一些内容，但最大问题是观点不明确。题目要求表达看法，但这个回答没有清楚立场，因此难以获得高分。",
+                feedbackEn: "This response is of a lower level. Although some content is written, the biggest problem is that the viewpoint is unclear. The question requires expressing an opinion, but this response has no clear stance, so it is difficult to get a high score."
+            },
+            {
+                id: 5,
+                qText: "小明：我最近想退出课程辅助活动（CCA），因为我觉得参加 CCA 很浪费时间，也影响学习。你觉得我是否应该继续参加课程辅助活动？为什么？",
+                qTextPy: "Xiǎo míng: wǒ zuì jìn xiǎng tuì chū kè chéng fǔ zhù huó dòng (CCA)...",
+                qTextEn: "Xiao Ming: I recently thought about quitting my Co-Curricular Activity (CCA)...",
+                aText: "我觉得你应该继续参加课程辅助活动，因为退出不好，而且参加课程辅助活动也不会影响学习。",
+                aTextPy: "Wǒ jué de nǐ yīng gǎi jì xù cān jiā kè chéng fǔ zhù huó dòng, yīn wèi tuì chū bù hǎo, ér qiě cān jiā kè chéng fǔ zhù huó dòng yě bú huì yǐng xiǎng xué xí.",
+                aTextEn: "I think you should continue to participate in the CCA, because quitting is not good, and participating in the CCA will not affect your studies either.",
+                level: "下",
+                correctReasons: ["观点明确", "理由太简单"],
+                feedback: "这个回答属于较低水平。虽然有观点，但理由太简单，也没有具体说明，内容不足，无法支撑答案，因此分数不会高。",
+                feedbackEn: "This is a lower-level response. Although there is a viewpoint, the reason is too simple, and there is no specific explanation. The content is insufficient and cannot support the answer, so the score will not be high."
+            }
+        ];
+
+        
+        window.onload = () => {
+            const classSelect = document.getElementById('studentClass');
+            classOptions.forEach(cls => {
+                const opt = document.createElement('option');
+                opt.value = cls;
+                opt.innerText = cls;
+                classSelect.appendChild(opt);
+            });
+        };
+
+        function escapeHTML(str) {
+            if(!str) return '';
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag])
+            );
+        }
+
+        function showCustomAlert(message) {
+            document.getElementById('customAlertMessage').innerText = message;
+            const modal = document.getElementById('customAlert');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                document.getElementById('customAlertContent').classList.remove('scale-95');
+            }, 10);
+        }
+
+        function closeCustomAlert() {
+            const modal = document.getElementById('customAlert');
+            modal.classList.add('opacity-0');
+            document.getElementById('customAlertContent').classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        function toggleSection(sectionPrefix, type) {
+            const el = document.getElementById(`${sectionPrefix}-${type}`);
+            if (el) el.classList.toggle('hidden');
+        }
+
+        function toggleGlobalScaffold(type) {
+            if (type === 'py') {
+                globalPy = !globalPy;
+                if(globalPy) pinyinClickCount++;
+            }
+            if (type === 'en') {
+                globalEn = !globalEn;
+                if(globalEn) englishClickCount++;
+            }
+            updateGlobalTranslationView();
+        }
+
+        function updateGlobalTranslationView() {
+            const pyDiv = document.getElementById('ansTextPy');
+            const enDiv = document.getElementById('ansTextEn');
+            if (globalPy) pyDiv.classList.remove('hidden'); else pyDiv.classList.add('hidden');
+            if (globalEn) enDiv.classList.remove('hidden'); else enDiv.classList.add('hidden');
+
+            const qPyDiv = document.getElementById('qTextPyGrading');
+            const qEnDiv = document.getElementById('qTextEnGrading');
+            if (qPyDiv) { if (globalPy) qPyDiv.classList.remove('hidden'); else qPyDiv.classList.add('hidden'); }
+            if (qEnDiv) { if (globalEn) qEnDiv.classList.remove('hidden'); else qEnDiv.classList.add('hidden'); }
+        }
+
+        function readText(elementId) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const text = document.getElementById(elementId).innerText;
+                const msg = new SpeechSynthesisUtterance(text);
+                msg.lang = 'zh-CN';
+                msg.rate = 0.9;
+                window.speechSynthesis.speak(msg);
+            } else {
+                showCustomAlert("抱歉，您的设备暂不支持语音朗读功能。");
+            }
+        }
+
+        function readStudentAnswer() {
+            const data = currentRoundData[currentIdx];
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const msg = new SpeechSynthesisUtterance(data.aText);
+                msg.lang = 'zh-CN';
+                msg.rate = 0.9;
+                window.speechSynthesis.speak(msg);
+            }
+        }
+
+        function wrapDictWordsInText(text) {
+            let resultHTML = "";
+            let i = 0;
+            while (i < text.length) {
+                let matchFound = false;
+                for (let word of sortedDictWords) {
+                    if (text.substring(i, i + word.length) === word) {
+                        resultHTML += `<span class="dict-word" onclick="showDictWord('${word}')">${word}</span>`;
+                        i += word.length;
+                        matchFound = true;
+                        break;
+                    }
+                }
+                if (!matchFound) {
+                    resultHTML += text[i];
+                    i++;
+                }
+            }
+            return resultHTML;
+        }
+
+        function startGame() {
+            studentName = document.getElementById('studentName').value.trim();
+            studentClass = document.getElementById('studentClass').value;
+            
+            if (!studentName || !studentClass) {
+                showCustomAlert("小老师，上任前请务必填写你的姓名和班级哦！");
+                return;
+            }
+
+            // 产生唯一的 sessionId
+            sessionId = 'sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+            gameStartTime = new Date();
+            
+            document.getElementById('displayTeacherName').innerText = `${escapeHTML(studentName)} (${escapeHTML(studentClass)})`;
+            document.getElementById('studentInfoDisplay').classList.remove('hidden');
+
+            let shuffled = [...allGameData].sort(() => 0.5 - Math.random());
+            currentRoundData = shuffled;
+            
+            document.getElementById('introPage').classList.add('hidden');
+            document.getElementById('gradingPage').classList.remove('hidden');
+            document.getElementById('gameProgress').classList.remove('hidden');
+            
+            window.scrollTo(0, 0);
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            questionStartTime = new Date();
+            const data = currentRoundData[currentIdx];
+            document.getElementById('gameProgress').innerText = `当前进度: 第 ${currentIdx + 1} / ${currentRoundData.length} 题`;
+            
+            document.getElementById('qTextDisplayGrading').innerText = data.qText;
+            document.getElementById('qTextPyGrading').innerText = data.qTextPy;
+            document.getElementById('qTextEnGrading').innerText = data.qTextEn;
+
+            const wrappedAnswer = wrapDictWordsInText(data.aText);
+            document.getElementById('ansTextDisplay').innerHTML = wrappedAnswer;
+            document.getElementById('ansTextPy').innerText = data.aTextPy;
+            document.getElementById('ansTextEn').innerText = data.aTextEn;
+
+            document.querySelectorAll('input[name="level"]').forEach(radio => radio.checked = false);
+            
+            const container = document.getElementById('reasonsContainer');
+            container.innerHTML = '';
+            allReasons.forEach(reason => {
+                const py = reasonDict[reason].py;
+                const en = reasonDict[reason].en;
+                
+                const label = document.createElement('label');
+                label.className = "group relative flex items-center p-3 md:p-4 border-4 border-cyan-100 rounded-xl cursor-pointer hover:bg-cyan-50 hover:border-cyan-200 transition bg-white shadow-sm";
+                label.innerHTML = `
+                    <input type="checkbox" value="${reason}" class="w-6 h-6 mr-3 md:w-8 md:h-8 text-cyan-500 rounded focus:ring-cyan-400 shrink-0">
+                    <span class="text-lg md:text-2xl font-bold text-gray-700 leading-tight">${reason}</span>
+                    <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 hidden group-hover:block bg-gray-800 text-white text-sm md:text-base p-3 rounded-xl shadow-xl z-10 w-64 text-center pointer-events-none tooltip-arrow">
+                        <div class="text-yellow-300 font-bold mb-1 tracking-wider">${py}</div>
+                        <div>${en}</div>
+                    </div>
+                `;
+                container.appendChild(label);
+            });
+
+            updateGlobalTranslationView();
+        }
+
+        function submitAnswer() {
+            const data = currentRoundData[currentIdx];
+            const levelNode = document.querySelector('input[name="level"]:checked');
+            if (!levelNode) {
+                showCustomAlert("小老师，请先给这个答案选择一个等级（上、中、下）哦！");
+                return;
+            }
+            const userLevel = levelNode.value;
+
+            const checkedNodes = document.querySelectorAll('#reasonsContainer input:checked');
+            const userReasons = Array.from(checkedNodes).map(n => n.value);
+
+            if (userReasons.length === 0) {
+                showCustomAlert("小老师，请至少勾选一个你这样给分的理由哦！");
+                return;
+            }
+
+            const qEnd = new Date();
+            const questionDurationSeconds = Math.floor((qEnd - questionStartTime) / 1000);
+
+            const isLevelCorrect = userLevel === data.level;
+            const correctSet = new Set(data.correctReasons);
+            const userSet = new Set(userReasons);
+            let intersection = new Set([...userSet].filter(x => correctSet.has(x)));
+            
+            let isReasonPass = intersection.size >= Math.ceil(correctSet.size / 2);
+            let totalCorrect = isLevelCorrect && isReasonPass;
+
+            if (totalCorrect) score++;
+
+            userResponses.push({
+                questionId: data.id,
+                questionOrder: currentIdx + 1,
+                studentAnswer: data.aText,
+                userLevel: userLevel,
+                correctLevel: data.level,
+                userReasons: userReasons,
+                correctReasons: data.correctReasons,
+                levelCorrect: isLevelCorrect,
+                reasonPass: isReasonPass,
+                isCorrect: totalCorrect,
+                questionDurationSeconds: questionDurationSeconds,
+                feedback: data.feedback,
+                feedbackEn: data.feedbackEn
+            });
+
+            showFeedbackModal(totalCorrect, data);
+        }
+
+        function showFeedbackModal(isCorrect, data) {
+            const modal = document.getElementById('feedbackModal');
+            const content = document.getElementById('feedbackModalContent');
+            const icon = document.getElementById('feedbackIcon');
+            const title = document.getElementById('feedbackTitle');
+            const text = document.getElementById('feedbackText');
+
+            if (isCorrect) {
+                content.className = "bg-white p-6 md:p-10 rounded-3xl shadow-2xl max-w-4xl w-full transform transition-all scale-100 border-8 border-green-400 max-h-[90vh] overflow-y-auto no-scrollbar relative";
+                icon.innerHTML = "🌟🌟🌟";
+                title.innerText = "太棒了，批改得非常准确！";
+                title.className = "text-3xl md:text-5xl font-bold title-font text-green-500 mb-2 drop-shadow-sm";
+            } else {
+                content.className = "bg-white p-6 md:p-10 rounded-3xl shadow-2xl max-w-4xl w-full transform transition-all scale-100 border-8 border-orange-400 max-h-[90vh] overflow-y-auto no-scrollbar relative";
+                icon.innerHTML = "💡";
+                title.innerText = "继续努力，来看看正确解析！";
+                title.className = "text-3xl md:text-5xl font-bold title-font text-orange-500 mb-2 drop-shadow-sm";
+            }
+
+            let extendedFeedback = `
+                <div class="mb-5 flex items-center">
+                    <span class="font-bold text-pink-600 mr-3 shrink-0"><i class="fas fa-bullseye mr-1"></i>正确等级:</span> 
+                    <span class="text-2xl font-black border-2 border-pink-400 px-4 py-1 rounded bg-pink-100 text-pink-700 shadow-sm">${data.level}</span>
+                </div>
+                <div class="mb-6">
+                    <span class="font-bold text-cyan-700 block mb-3"><i class="fas fa-check-double mr-1"></i>应勾选理由:</span> 
+                    <div class="flex flex-wrap gap-3 mt-2">
+                        ${data.correctReasons.map(r => `
+                            <div class="relative group cursor-pointer">
+                                <span class="bg-cyan-100 border border-cyan-400 text-cyan-800 px-4 py-2 rounded-lg shadow-sm text-lg font-bold">${r}</span>
+                                <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-800 text-white text-sm p-3 rounded-lg shadow-xl whitespace-nowrap z-50 tooltip-arrow">
+                                    <div class="text-yellow-300 font-bold mb-1 tracking-wider">${reasonDict[r].py}</div>
+                                    <div>${reasonDict[r].en}</div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                <hr class="my-6 border-gray-300 border-dashed">
+                <div class="font-bold text-purple-700 mb-3 text-xl md:text-2xl flex items-center"><i class="fas fa-search-plus mr-2"></i>详细分析 Detailed Analysis</div>
+                <div class="text-xl md:text-2xl mb-4 font-medium">${data.feedback}</div>
+                <div class="text-lg md:text-xl text-blue-700 bg-blue-50 p-4 rounded-xl border border-blue-100 italic shadow-inner">${data.feedbackEn}</div>
+            `;
+
+            text.innerHTML = extendedFeedback;
+            modal.classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            document.getElementById('feedbackModal').classList.add('hidden');
+            currentIdx++;
+            if (currentIdx < currentRoundData.length) {
+                window.scrollTo(0, 0);
+                loadQuestion();
+            } else {
+                showResultPage();
+            }
+        }
+
+        let currentReadingEx = "";
+
+        function showDictWord(word) {
+            clickedWordsSet.add(word); 
+
+            const wordData = wordDictionary[word];
+            document.getElementById('dictWordTitle').innerText = word;
+            document.getElementById('dictWordPy').innerText = wordData.py;
+            document.getElementById('dictWordZh').innerText = wordData.zh;
+            document.getElementById('dictWordEn').innerText = wordData.en;
+            document.getElementById('dictWordEx').innerText = wordData.ex;
+            document.getElementById('dictWordExPy').innerText = wordData.exPy;
+            document.getElementById('dictWordExEn').innerText = wordData.exEn;
+            currentReadingEx = wordData.ex;
+
+            document.getElementById('dictModal').classList.remove('hidden');
+        }
+
+        function closeDictModal() {
+            document.getElementById('dictModal').classList.add('hidden');
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        function readDictWord() {
+            if ('speechSynthesis' in window && currentReadingEx) {
+                window.speechSynthesis.cancel();
+                const msg = new SpeechSynthesisUtterance(currentReadingEx);
+                msg.lang = 'zh-CN';
+                window.speechSynthesis.speak(msg);
+            }
+        }
+
+        function showResultPage() {
+            document.getElementById('gradingPage').classList.add('hidden');
+            document.getElementById('gameProgress').classList.add('hidden');
+            document.getElementById('resultPage').classList.remove('hidden');
+
+            window.scrollTo(0, 0);
+
+            const endTime = new Date();
+            const timeDiff = Math.floor((endTime - gameStartTime) / 1000);
+            const minutes = Math.floor(timeDiff / 60);
+            const seconds = timeDiff % 60;
+            
+            let timeStr = "";
+            if(minutes > 0) timeStr += `${minutes}分 `;
+            timeStr += `${seconds}秒`;
+            
+            document.getElementById('timeTaken').innerText = timeStr;
+            document.getElementById('finalScore').innerText = score;
+
+            const title = document.getElementById('resultTitle');
+            const msg = document.getElementById('resultMessage');
+            const img = document.getElementById('resultImage');
+
+            if (score === currentRoundData.length) {
+                title.innerText = "完美通关！";
+                title.className = "text-4xl md:text-5xl font-bold mb-6 title-font text-red-500 drop-shadow-md";
+                msg.innerHTML = "<b>你真棒！</b>你现在是一个非常优秀的小老师了，完全掌握了评分标准！";
+                img.src = "https://api.dicebear.com/7.x/fun-emoji/svg?seed=Star&backgroundColor=fef08a";
+                startFireworks();
+            } else if (score >= currentRoundData.length / 2) {
+                title.innerText = "表现不错哦！";
+                title.className = "text-4xl md:text-5xl font-bold mb-6 title-font text-orange-500 drop-shadow-md";
+                msg.innerHTML = "你已经掌握了大部分要点，再复习一下细节，你就会是最棒的小老师！";
+                img.src = "https://api.dicebear.com/7.x/fun-emoji/svg?seed=Smile&backgroundColor=fed7aa";
+                startFireworks();
+            } else {
+                title.innerText = "加油复习！";
+                title.className = "text-4xl md:text-5xl font-bold mb-6 title-font text-blue-500 drop-shadow-md";
+                msg.innerHTML = "继续努力哦，相信多加练习，你也可以成为一个很棒的小老师的！记得下载报告复习一下。";
+                img.src = "https://api.dicebear.com/7.x/fun-emoji/svg?seed=Think&backgroundColor=bfdbfe";
+            }
+
+            // 触发云端记录
+            submitToGoogle();
+        }
+
+        async function submitToGoogle() {
+            if(hasSubmitted || isSubmitting) return;
+
+            const overlay = document.getElementById('submitOverlay');
+            const title = document.getElementById('submitStatusTitle');
+            const text = document.getElementById('submitStatusText');
+            const loader = document.querySelector('#submitOverlay .loader');
+            const retryBtn = document.getElementById('retrySubmitBtn');
+            const closeBtn = document.getElementById('closeSubmitBtn');
+
+            overlay.classList.remove('hidden');
+            loader.style.display = 'block';
+            title.innerText = "正在记录成绩...";
+            title.className = "text-2xl font-bold text-pink-600 mb-2";
+            text.innerText = "请稍候，小老师的辛勤劳动正在同步到云端。";
+            retryBtn.classList.add('hidden');
+            closeBtn.classList.add('hidden');
+            isSubmitting = true;
+
+            const totalTimeSecs = Math.floor((new Date() - gameStartTime) / 1000);
+            
+            const payload = {
+                action: "submitResult",
+                summary: {
+                    studentName: studentName,
+                    studentClass: studentClass,
+                    sessionId: sessionId,
+                    score: score,
+                    totalQuestions: currentRoundData.length,
+                    accuracy: ((score / currentRoundData.length) * 100).toFixed(1) + "%",
+                    durationSeconds: totalTimeSecs,
+                    startTime: gameStartTime.toISOString(),
+                    endTime: new Date().toISOString(),
+                    pinyinClicks: pinyinClickCount,
+                    englishClicks: englishClickCount,
+                    vocabularyWords: Array.from(clickedWordsSet).join(" | ")
+                },
+                responses: userResponses
+            };
+
+            try {
+                // 使用方案 A：直接 POST text/plain 获取结果包含 Leaderboard
+                const response = await fetch(GOOGLE_SCRIPT_URL, {
+                    method: "POST",
+                    body: JSON.stringify(payload),
+                    headers: {
+                        "Content-Type": "text/plain;charset=utf-8"
+                    }
+                });
+
+                const result = await response.json();
+                
+                if (result.success) {
+                    hasSubmitted = true;
+                    loader.style.display = 'none';
+                    title.innerText = "✅ 成绩已成功记录";
+                    title.className = "text-2xl font-bold text-green-600 mb-2";
+                    text.innerText = result.duplicate ? "该成绩已在云端，无需重复提交。" : "你的成绩已安全保存！";
+                    closeBtn.classList.remove('hidden');
+
+                    // 渲染排行榜
+                    if(result.leaderboard) {
+                        renderLeaderboard(result.leaderboard, result.currentStudentRank);
+                    }
+                } else {
+                    throw new Error(result.message || "Unknown Error");
+                }
+            } catch (error) {
+                console.error("Submission Error:", error);
+                loader.style.display = 'none';
+                title.innerText = "❌ 成绩暂时未能上传";
+                title.className = "text-2xl font-bold text-red-600 mb-2";
+                text.innerText = "网络似乎有点问题，不过不影响你查看个人成绩哦。";
+                retryBtn.classList.remove('hidden');
+                closeBtn.classList.remove('hidden');
+                
+                document.getElementById('leaderboardLoading').classList.add('hidden');
+                document.getElementById('leaderboardError').classList.remove('hidden');
+            } finally {
+                isSubmitting = false;
+            }
+        }
+
+        function closeSubmitOverlay() {
+            document.getElementById('submitOverlay').classList.add('hidden');
+        }
+
+        function renderLeaderboard(list, myRank) {
+            document.getElementById('leaderboardLoading').classList.add('hidden');
+            document.getElementById('leaderboardError').classList.add('hidden');
+            const container = document.getElementById('leaderboardContainer');
+            const tbody = document.getElementById('leaderboardBody');
+            
+            tbody.innerHTML = '';
+            let inTop10 = false;
+
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center p-4 text-gray-500">暂无排名数据</td></tr>';
+            } else {
+                list.forEach(item => {
+                    const isMe = (item.name === studentName && item.class === studentClass);
+                    if(isMe) inTop10 = true;
+                    
+                    const rowClass = isMe ? "bg-yellow-100 font-bold border-b-2 border-yellow-300" : "border-b border-gray-100 hover:bg-gray-50";
+                    let rankDisplay = item.rank;
+                    if(item.rank === 1) rankDisplay = "🥇 1";
+                    else if(item.rank === 2) rankDisplay = "🥈 2";
+                    else if(item.rank === 3) rankDisplay = "🥉 3";
+
+                    const timeMin = Math.floor(item.time / 60);
+                    const timeSec = item.time % 60;
+                    const timeStr = timeMin > 0 ? `${timeMin}分${timeSec}秒` : `${timeSec}秒`;
+
+                    tbody.innerHTML += `
+                        <tr class="${rowClass} transition">
+                            <td class="p-3 md:p-4">${rankDisplay}</td>
+                            <td class="p-3 md:p-4 flex items-center">
+                                ${isMe ? '<span class="bg-pink-500 text-white text-xs px-2 py-0.5 rounded-full mr-2">我</span>' : ''}
+                                ${escapeHTML(item.name)}
+                            </td>
+                            <td class="p-3 md:p-4 text-gray-700">${escapeHTML(item.class)}</td>
+                            <td class="p-3 md:p-4 text-pink-600 font-black">${item.score} <span class="text-sm font-normal text-gray-500">/ ${item.total}</span></td>
+                            <td class="p-3 md:p-4 text-right text-gray-600">${timeStr}</td>
+                        </tr>
+                    `;
+                });
+            }
+
+            const notice = document.getElementById('myRankNotice');
+            if (!inTop10 && myRank > 0) {
+                notice.innerText = `💡 你的当前年级排名是：第 ${myRank} 名，继续加油！`;
+                notice.classList.remove('hidden');
+            } else {
+                notice.classList.add('hidden');
+            }
+
+            container.classList.remove('hidden');
+        }
+
+        function downloadReport() {
+            let htmlContent = `
+            <!DOCTYPE html>
+            <html lang="zh-CN">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <title>小老师批改作答报告</title>
+                <style>
+                    body { font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; background-color: #f3f4f6; padding: 20px; color: #1f2937; line-height: 1.6; }
+                    .container { max-width: 900px; margin: 0 auto; background: #fff; padding: 40px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+                    h1 { text-align: center; color: #db2777; font-size: 32px; border-bottom: 3px solid #fbcfe8; padding-bottom: 15px; margin-bottom: 30px;}
+                    .info-bar { background: #e0f2fe; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-size: 18px; font-weight: bold; color: #0369a1;}
+                    .score-board { text-align: center; margin: 20px 0 40px 0; font-size: 22px; background: #fef3c7; padding: 20px; border-radius: 12px; border: 2px dashed #f59e0b;}
+                    .score-text { font-size: 36px; font-weight: bold; color: #e11d48; margin: 0 10px; }
+                    .item { margin-bottom: 40px; padding: 30px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fafafa; }
+                    .item-title { font-weight: bold; font-size: 22px; color: #2563eb; margin-bottom: 15px; border-left: 5px solid #3b82f6; padding-left: 10px;}
+                    .student-ans { background: #dcfce7; padding: 20px; border-radius: 8px; margin-bottom: 20px; font-size: 18px; border: 1px solid #bbf7d0;}
+                    .compare { display: flex; gap: 20px; margin-bottom: 20px; flex-wrap: wrap;}
+                    .user-box, .correct-box { flex: 1; min-width: 300px; padding: 20px; border-radius: 8px; }
+                    .user-box { background: #fee2e2; border: 1px solid #fca5a5; }
+                    .correct-box { background: #e0f2fe; border: 1px solid #7dd3fc; }
+                    .box-title { font-weight: bold; margin-bottom: 10px; font-size: 18px;}
+                    .level-badge { display: inline-block; padding: 5px 15px; background: #fff; border-radius: 20px; font-weight: bold; margin-bottom: 10px; font-size: 18px;}
+                    .tag { display: inline-block; padding: 6px 12px; border-radius: 6px; background: #fff; border: 1px solid #d1d5db; margin: 4px; font-size: 15px; box-shadow: 0 1px 2px rgba(0,0,0,0.05);}
+                    .feedback-box { background: #f3e8ff; padding: 20px; border-radius: 8px; border-left: 5px solid #a855f7; font-size: 18px;}
+                    .feedback-title { color: #7e22ce; font-weight: bold; margin-bottom: 10px;}
+                    .correct-mark { color: #16a34a; font-weight: bold; }
+                    .wrong-mark { color: #dc2626; font-weight: bold; }
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <h1>🎓 小老师批改作答报告</h1>
+                    <div class="info-bar">小老师姓名：${escapeHTML(studentName)} | 班级：${escapeHTML(studentClass)}</div>
+                    <div class="score-board">
+                        本次挑战最终得分：<span class="score-text">${score} / ${currentRoundData.length}</span>
+                    </div>
+                    ${userResponses.map(r => `
+                        <div class="item">
+                            <div class="item-title">第 ${r.questionOrder} 题 
+                                <span style="float:right; font-size: 18px;">
+                                    ${r.isCorrect ? '<span class="correct-mark">✔️ 批改正确</span>' : '<span class="wrong-mark">❌ 批改有误</span>'}
+                                </span>
+                            </div>
+                            <div class="student-ans"><b>📝 学生作答：</b><br><br>${r.studentAnswer}</div>
+                            <div class="compare">
+                                <div class="user-box">
+                                    <div class="box-title text-red-600">👤 你的评分</div>
+                                    <div class="level-badge" style="border: 2px solid #ef4444; color: #ef4444;">${r.userLevel}</div>
+                                    <div class="box-title mt-2">你的理由：</div>
+                                    <div>${r.userReasons.map(rs => `<span class="tag">${rs}</span>`).join('')}</div>
+                                </div>
+                                <div class="correct-box">
+                                    <div class="box-title text-blue-600">🎯 标准答案</div>
+                                    <div class="level-badge" style="border: 2px solid #3b82f6; color: #3b82f6;">${r.correctLevel}</div>
+                                    <div class="box-title mt-2">正确理由：</div>
+                                    <div>${r.correctReasons.map(rs => `<span class="tag">${rs}</span>`).join('')}</div>
+                                </div>
+                            </div>
+                            <div class="feedback-box">
+                                <div class="feedback-title">💡 详细分析：</div>
+                                ${r.feedback}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            </body>
+            </html>
+            `;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `批改报告_${escapeHTML(studentName)}.html`;
+            link.click();
+        }
+
+        function downloadVocab() {
+            if (clickedWordsSet.size === 0) {
+                showCustomAlert("小老师，你还没有在题目中查阅任何生词哦！");
+                return;
+            }
+            
+            let text = "=================================\n";
+            text += `   ${escapeHTML(studentName)} 的专属生词本          \n`;
+            text += "=================================\n\n";
+            text += `共收集了 ${clickedWordsSet.size} 个生词。\n\n`;
+            
+            let index = 1;
+            clickedWordsSet.forEach(word => {
+                const w = wordDictionary[word];
+                if(w) {
+                    text += `${index}. 【${word}】 (${w.py})\n`;
+                    text += `   📖 解释：${w.zh}\n`;
+                    text += `   🌐 英文：${w.en}\n`;
+                    text += `   📝 例句：${w.ex}\n`;
+                    text += `---------------------------------\n`;
+                    index++;
+                }
+            });
+            
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `生词本_${escapeHTML(studentName)}.txt`;
+            link.click();
+        }
+
+        function startFireworks() {
+            const canvas = document.getElementById('fireworksCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            let particles = [];
+            const colors = ['#f43f5e', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
+            
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    createExplosion(
+                        Math.random() * canvas.width * 0.8 + canvas.width * 0.1, 
+                        Math.random() * canvas.height * 0.5 + canvas.height * 0.1
+                    );
+                }, i * 400);
+            }
+
+            function createExplosion(x, y) {
+                for (let i = 0; i < 80; i++) {
+                    particles.push({
+                        x: x,
+                        y: y,
+                        vx: (Math.random() - 0.5) * (Math.random() * 15 + 5),
+                        vy: (Math.random() - 0.5) * (Math.random() * 15 + 5),
+                        life: 1.0,
+                        color: colors[Math.floor(Math.random() * colors.length)],
+                        size: Math.random() * 4 + 2
+                    });
+                }
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let aliveParticles = false;
+                
+                for (let i = 0; i < particles.length; i++) {
+                    let p = particles[i];
+                    if (p.life > 0) {
+                        aliveParticles = true;
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        p.vy += 0.15;
+                        p.life -= 0.015;
+                        p.size *= 0.98;
+                        
+                        ctx.globalAlpha = Math.max(0, p.life);
+                        ctx.fillStyle = p.color;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+                
+                if (aliveParticles) {
+                    requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            
+            animate();
+            
+            window.addEventListener('resize', () => {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            });
+        }
+    </script>
+</body>
+</html>
